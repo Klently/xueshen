@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>雪径 · Snowpath</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Noto+Serif+SC:wght@300;500&family=Noto+Sans+SC:wght@300;400&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; font-family:"Noto Sans SC", sans-serif; background:#05080a; user-select:none; }
+  #game { display:block; width:100vw; height:100vh; position:fixed; inset:0; z-index:1; touch-action:none; cursor:crosshair; }
+
+  .overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(5,8,10,.85); z-index:10; opacity:0; pointer-events:none; transition:opacity .3s; backdrop-filter:blur(4px); }
+  .overlay.show { opacity:1; pointer-events:auto; }
+  .card { position:relative; width:90%; max-width:420px; padding:48px 44px 38px; text-align:center; background:#B8D4D8; color:#53677D; border-radius:12px; border:1px solid #647B53; box-shadow:0 24px 60px rgba(83,103,125,.35); }
+  .kicker { font-family:"Cormorant Garamond",serif; font-size:14px; letter-spacing:.4em; color:#53677D; margin-bottom:12px; text-transform:uppercase; }
+  .card h1 { font-family:"Noto Serif SC",serif; font-size:30px; font-weight:500; letter-spacing:.25em; color:#647B53; margin-bottom:6px; }
+  .card h2 { font-family:"Cormorant Garamond",serif; font-size:18px; font-style:italic; letter-spacing:.1em; color:#9F385B; margin-bottom:24px; }
+  .card p { font-size:13px; line-height:2; letter-spacing:1.5px; }
+  .divider { width:24px; height:1px; background:#53677D; margin:20px auto; }
+  .btn { display:inline-block; margin-top:12px; padding:12px 32px; font-family:inherit; font-size:13px; letter-spacing:.2em; font-weight:500; cursor:pointer; transition:all .3s; background:#D77C8B; color:#53677D; border:1px solid #D77C8B; border-radius:8px; }
+  .btn:hover { background:#9F385B; color:#B8D4D8; border-color:#9F385B; }
+  .btn-ghost { background:transparent; color:#9F385B; border-color:#9F385B; }
+  .stats-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:24px 0; text-align:left; }
+  .stats-grid div { font-size:12px; border-bottom:1px solid rgba(83,103,125,.2); padding-bottom:4px; }
+  .stats-grid b { float:right; font-size:16px; color:#647B53; }
+  .blessing { font-family:"Noto Serif SC",serif; font-size:14px; color:#9F385B; margin:16px 0 4px; }
+
+  #toast { position:fixed; top:26px; left:50%; transform:translateX(-50%) translateY(-16px); background:#B8D4D8; border:1px solid #53677D; color:#53677D; padding:10px 26px; border-radius:8px; font-size:13px; font-weight:500; opacity:0; transition:all .3s; pointer-events:none; z-index:20; }
+  #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  #toast.error { background:#9F385B; color:#B8D4D8; border-color:#9F385B; }
+
+  #levelFade { position:fixed; inset:0; background:#05080a; z-index:15; opacity:0; pointer-events:none; transition:opacity .6s; display:flex; align-items:center; justify-content:center; }
+  #levelFade.show { opacity:1; }
+  #levelFade .lv-text { text-align:center; }
+  #levelFade .lv-num { font-family:"Cormorant Garamond",serif; font-size:14px; letter-spacing:6px; color:#53677D; margin-bottom:16px; }
+  #levelFade .lv-name { font-family:"Noto Serif SC",serif; font-size:24px; letter-spacing:8px; color:#B8D4D8; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="toast"></div>
+
+<div id="levelFade">
+  <div class="lv-text"><div class="lv-num" id="lvNum">LEVEL 1</div><div class="lv-name" id="lvName">雪原</div></div>
+</div>
+
+<div class="overlay show" id="startScreen">
+  <div class="card">
+    <div class="kicker">Snowpath</div>
+    <h1>雪径</h1>
+    <h2>Winter Journey</h2>
+    <p>从入口走到出口，收集星光，避开陷阱</p>
+    <p style="font-size:12px; opacity:.8; margin-top:10px;">踩中陷阱扣除 500 积分，积分不足则强制回退</p>
+    <div class="divider"></div>
+    <p style="font-size:12px; opacity:.8;">鼠标拖动 / WASD / 方向键</p>
+    <button class="btn" id="startBtn">启 程</button>
+    <button class="btn btn-ghost" id="testJumpBtn" style="margin-left:8px;">测试跳转</button>
+  </div>
+</div>
+
+<div class="overlay" id="winScreen">
+  <div class="card">
+    <div class="kicker">Journey Complete</div>
+    <h1>抵达</h1>
+    <div class="stats-grid">
+      <div>总分 <b id="winScore">0</b></div>
+      <div>总用时 <b id="winTime">0s</b></div>
+      <div>收集物 <b id="winItems">0</b></div>
+      <div>触发陷阱 <b id="winTraps">0</b></div>
+    </div>
+    <div class="blessing" id="winBlessing"></div>
+    <button class="btn" id="openLetterBtn">打开圣诞来信</button>
+    <button class="btn btn-ghost" id="againBtn" style="margin-left:8px;">再走一次</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener('resize', resize); resize();
+
+  const LEVELS = [
+    { name:'雪原', num:'LEVEL 1', avatar:'fox', cols:13, rows:13, stars:6, gifts:2, vTraps:3, hTraps:0, bz:[15,22], bzDur:4, loops:12, colors:{ bg:['#1A221D','#0d120f'], wall:'#465550', wallTop:'#8F9897', accent:'#97252A' } },
+    { name:'松林', num:'LEVEL 2', avatar:'lantern', cols:15, rows:15, stars:8, gifts:3, vTraps:4, hTraps:2, bz:[12,18], bzDur:5, loops:10, colors:{ bg:['#27363F','#141c22'], wall:'#8EA1AE', wallTop:'#DCE0E8', accent:'#6B212C' } },
+    { name:'宫殿', num:'LEVEL 3', avatar:'spirit', cols:17, rows:17, stars:10, gifts:4, vTraps:5, hTraps:4, bz:[10,15], bzDur:5.5, loops:8, colors:{ bg:['#36362A','#1c1c15'], wall:'#6E5B43', wallTop:'#AA8C73', accent:'#761518' } },
+    { name:'冰湖', num:'LEVEL 4', avatar:'sleigh', cols:19, rows:19, stars:12, gifts:5, vTraps:6, hTraps:6, bz:[8,12], bzDur:6, loops:6, colors:{ bg:['#B8D4D8','#7a9c9e'], wall:'#647B53', wallTop:'#53677D', accent:'#9F385B' } },
+    { name:'极夜', num:'LEVEL 5', avatar:'jellyfish', cols:21, rows:21, stars:15, gifts:6, vTraps:7, hTraps:8, bz:[6,10], bzDur:7, loops:5, colors:{ bg:['#426D8C','#1d3242'], wall:'#B8D4D8', wallTop:'#D4A2AC', accent:'#D4A2AC' } }
+  ];
+  const WALL = 1, PATH = 0;
+  let currentLevel = 0;
+
+  const game = {
+    running:false, paused:false, grid:[], cols:0, rows:0, cell:0, ox:0, oy:0,
+    ball:{ x:0, y:0, vx:0, vy:0, r:0, dir:1, anim:0 },
+    startPos:{ x:1, y:1 }, exitPos:{ x:0, y:0 },
+    items:[], traps:[], safehouses:[], icePatches:[], envDetails:[], particles:[],
+    score:0, combo:1, lastActionTime:0, totalTime:0, levelTime:0, trapsTriggered:0, itemsCollected:0,
+    blizzard:{ active:false, timer:0, next:10, dur:4, intensity:0, cover:0, warn:0 },
+    keys:{}, target:null, level:LEVELS[0], checkpoints:[], shakeTimer:0
+  };
+
+  function setTarget(sx, sy) { game.target = { x:(sx - game.ox)/game.cell, y:(sy - game.oy)/game.cell }; }
+  canvas.addEventListener('pointerdown', e => { if (game.running && !game.paused) setTarget(e.clientX, e.clientY); });
+  canvas.addEventListener('pointermove', e => { if (game.running && !game.paused && e.buttons > 0) setTarget(e.clientX, e.clientY); });
+  canvas.addEventListener('pointerup', () => game.target = null);
+  window.addEventListener('keydown', e => { game.keys[e.key.toLowerCase()] = true; if (["arrowup","arrowdown","arrowleft","arrowright"," "].includes(e.key.toLowerCase())) e.preventDefault(); });
+  window.addEventListener('keyup', e => game.keys[e.key.toLowerCase()] = false);
+
+  let audioCtx = null;
+  function ensureAudio() { if (!audioCtx) { try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} } if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); }
+  function playTone(freq, dur, type='sine', vol=0.07) { if (!audioCtx) return; const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type=type; o.frequency.setValueAtTime(freq, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + dur); }
+  function playItemSound() { playTone(660, 0.14); setTimeout(()=>playTone(880, 0.2), 60); }
+  function playTrapSound() { playTone(200, 0.3, 'sawtooth'); }
+  function playLevelClear() { [523.25,659.25,783.99,1046.5].forEach((f,i)=> setTimeout(()=>playTone(f,0.5), i*120)); }
+
+  function generateMaze(cols, rows, loops) {
+    const g = Array.from({length:rows}, () => Array(cols).fill(WALL)); const stack = [[1,1]]; g[1][1] = PATH;
+    const dirs = [[0,-2],[0,2],[-2,0],[2,0]];
+    while (stack.length) {
+      const [x,y] = stack[stack.length-1]; const opts = [];
+      for (const [dx,dy] of dirs) { const nx = x+dx, ny = y+dy; if (nx>0 && nx<cols-1 && ny>0 && ny<rows-1 && g[ny][nx]===WALL) opts.push([nx,ny,x+dx/2,y+dy/2]); }
+      if (opts.length) { const [nx,ny,wx,wy] = opts[Math.floor(Math.random()*opts.length)]; g[wy][wx]=PATH; g[ny][nx]=PATH; stack.push([nx,ny]); } else stack.pop();
+    }
+    for (let i=0;i<loops;i++) { const x=1+Math.floor(Math.random()*(cols-2)), y=1+Math.floor(Math.random()*(rows-2)); if(g[y][x]===WALL) g[y][x]=PATH; }
+    return g;
+  }
+
+  function initLevel(index) {
+    currentLevel = index; const cfg = LEVELS[index]; game.level = cfg;
+    game.cols = cfg.cols; game.rows = cfg.rows; game.grid = generateMaze(cfg.cols, cfg.rows, cfg.loops);
+    game.envDetails = []; game.shakeTimer = 0; game.particles = []; game.paused = false;
+    const padX = 30, padY = 80; game.cell = Math.floor(Math.min((W - padX*2)/cfg.cols, (H - padY*2)/cfg.rows));
+    game.ox = (W - game.cell*cfg.cols)/2; game.oy = (H - game.cell*cfg.rows)/2 + 10;
+
+    const open = []; for (let y=0;y<cfg.rows;y++) for (let x=0;x<cfg.cols;x++) if (game.grid[y][x]===PATH) open.push([x,y]);
+    game.startPos = { x:1, y:1 }; game.exitPos = { x:cfg.cols-2, y:cfg.rows-2 };
+    game.grid[game.exitPos.y][game.exitPos.x] = PATH; if (game.grid[game.exitPos.y-1][game.exitPos.x] === WALL) game.grid[game.exitPos.y-1][game.exitPos.x] = PATH;
+    game.ball = { x:1.5, y:1.5, vx:0, vy:0, r:game.cell*0.35, dir:1, anim:0 }; game.checkpoints = [{ x:1.5, y:1.5 }];
+
+    const pool = open.filter(c => !(c[0]===1&&c[1]===1) && !(c[0]===game.exitPos.x&&c[1]===game.exitPos.y)); shuffle(pool);
+    game.items = []; game.traps = []; game.safehouses = []; game.icePatches = []; let pIdx = 0;
+    for (let i=0;i<cfg.stars;i++) if(pool[pIdx]) game.items.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, type:'star', phase:Math.random()*Math.PI*2 }), pIdx++;
+    for (let i=0;i<cfg.gifts;i++) if(pool[pIdx]) game.items.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, type:'gift', phase:Math.random()*Math.PI*2 }), pIdx++;
+    for (let i=0;i<2;i++) if(pool[pIdx]) game.items.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, type:'torch', phase:Math.random()*Math.PI*2 }), pIdx++;
+    for (let i=0;i<cfg.vTraps;i++) if(pool[pIdx]) game.traps.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, visible:true, triggered:false }), pIdx++;
+    for (let i=0;i<cfg.hTraps;i++) if(pool[pIdx]) game.traps.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, visible:false, triggered:false }), pIdx++;
+    for (let i=0;i<3;i++) if(pool[pIdx]) game.safehouses.push({ x:pool[pIdx][0]+0.5, y:pool[pIdx][1]+0.5, radius:2 }), pIdx++;
+    if (cfg.name === '冰湖') for(let i=0;i<5;i++) if(pool[pIdx]) game.icePatches.push({x:pool[pIdx][0], y:pool[pIdx][1]}), pIdx++;
+    for (let i=0;i<60;i++) { const rx = Math.random()*cfg.cols, ry = Math.random()*cfg.rows; if (game.grid[Math.floor(ry)][Math.floor(rx)] === PATH) game.envDetails.push({ x:rx, y:ry, type:Math.random()>0.5?'snow':'twig' }); }
+
+    game.score = 0; game.combo = 1; game.levelTime = 0; game.trapsTriggered = 0; game.itemsCollected = 0;
+    game.blizzard = { active:false, timer:0, next:cfg.bz[0] + Math.random()*(cfg.bz[1]-cfg.bz[0]), dur:cfg.bzDur, intensity:0, cover:0, warn:0 }; game.target = null;
+  }
+  function shuffle(a) { for (let i=a.length-1;i>0;i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } }
+  function isWall(cx, cy) { const x = Math.floor(cx), y = Math.floor(cy); if (x<0||y<0||x>=game.cols||y>=game.rows) return true; return game.grid[y][x] === WALL; }
+  function circleHitsWall(cx, cy, r) { const pts = [[cx-r,cy-r],[cx+r,cy-r],[cx-r,cy+r],[cx+r,cy+r]]; for (const [x,y] of pts) if (isWall(x,y)) return true; return isWall(cx, cy); }
+
+  function update(dt) {
+    if (!game.running || game.paused) return;
+    game.levelTime += dt; const ball = game.ball, cfg = game.level;
+    if (game.shakeTimer > 0) game.shakeTimer -= dt;
+    let ax = 0, ay = 0, k = game.keys;
+    if (k['w']||k['arrowup']) ay -= 1; if (k['s']||k['arrowdown']) ay += 1; if (k['a']||k['arrowleft']) ax -= 1; if (k['d']||k['arrowright']) ax += 1;
+    if (game.target && ax===0 && ay===0) { const dx = game.target.x - ball.x, dy = game.target.y - ball.y, dist = Math.hypot(dx,dy); if (dist > 0.1) { ax = dx/dist; ay = dy/dist; } }
+    const alen = Math.hypot(ax,ay); if (alen>0) { ax/=alen; ay/=alen; }
+
+    let speedMod = 1, inSafehouse = false;
+    for(const sh of game.safehouses) if(Math.hypot(sh.x-ball.x, sh.y-ball.y) < sh.radius) inSafehouse = true;
+    if (game.blizzard.active && !inSafehouse) speedMod = 0.5;
+    let isOnIce = false; for(const ip of game.icePatches) if (Math.floor(ball.x) === ip.x && Math.floor(ball.y) === ip.y) isOnIce = true;
+    if (isOnIce) speedMod *= 1.6;
+
+    ball.vx = ax * 5.5 * speedMod; ball.vy = ay * 5.5 * speedMod;
+    if (Math.abs(ball.vx) > 0.1) ball.dir = Math.sign(ball.vx);
+    if (alen > 0) ball.anim += dt * 15 * speedMod; else ball.anim += dt * 2;
+
+    const r = ball.r / game.cell;
+    let nx = ball.x + ball.vx*dt; if (!circleHitsWall(nx, ball.y, r)) ball.x = nx;
+    let ny = ball.y + ball.vy*dt; if (!circleHitsWall(ball.x, ny, r)) ball.y = ny;
+
+    const lastCk = game.checkpoints[game.checkpoints.length-1];
+    if (Math.hypot(ball.x - lastCk.x, ball.y - lastCk.y) > 1.0) { game.checkpoints.push({ x:ball.x, y:ball.y }); if (game.checkpoints.length > 15) game.checkpoints.shift(); }
+
+    const bz = game.blizzard; bz.timer += dt;
+    if (!bz.active) {
+      bz.intensity = Math.max(0, bz.intensity - dt*2); bz.cover = Math.max(0, bz.cover - dt*2);
+      if (bz.timer > bz.next && bz.warn <= 0) { bz.warn = 3; showToast('风雪即将来临，注意寻找安全屋！'); }
+      if (bz.warn > 0) { bz.warn -= dt; if (bz.warn <= 0) { bz.active = true; bz.timer = 0; showToast('风雪骤起'); } }
+    } else {
+      bz.intensity = Math.min(1, bz.intensity + dt*1.5); bz.cover = Math.min(1, bz.cover + dt*1.5);
+      if (!inSafehouse && alen > 0) game.score = Math.max(0, game.score - 15 * dt);
+      if (bz.timer > bz.dur) { bz.active = false; bz.timer = 0; bz.next = cfg.bz[0] + Math.random()*(cfg.bz[1]-cfg.bz[0]); }
+    }
+    if (performance.now() - game.lastActionTime > 4000) game.combo = 1;
+
+    for (let i=game.items.length-1; i>=0; i--) {
+      const item = game.items[i]; item.phase += dt * 3;
+      if (Math.hypot(item.x - ball.x, item.y - ball.y) < 0.5) {
+        if(item.type === 'star') game.score += 100 * game.combo;
+        if(item.type === 'gift') { game.score += 200 * game.combo; showToast(BLESSINGS[Math.floor(Math.random()*BLESSINGS.length)]); }
+        if(item.type === 'torch') { showToast('获得火把，暂时驱散风雪！'); bz.active = false; bz.cover = 0; bz.next = cfg.bz[0] + Math.random()*(cfg.bz[1]-cfg.bz[0]); }
+        game.items.splice(i, 1); game.itemsCollected++; game.combo = Math.min(5, game.combo + 0.5); game.lastActionTime = performance.now();
+        playItemSound(); spawnBurst(item.x, item.y, cfg.colors.accent);
+      }
+    }
+    for (let i=game.traps.length-1; i>=0; i--) {
+      const trap = game.traps[i];
+      if (!trap.triggered && Math.hypot(trap.x - ball.x, trap.y - ball.y) < 0.35) {
+        trap.triggered = true; game.trapsTriggered++; playTrapSound(); spawnBurst(trap.x, trap.y, '#FF4444'); game.shakeTimer = 0.3;
+        if (game.score >= 500) { game.score -= 500; showToast('触发陷阱！扣除 500 积分！', true); }
+        else { game.score = 0; showToast('积分不足！强制回退！', true); rollbackPlayer(); }
+        game.traps.splice(i, 1); return;
+      }
+    }
+    if (Math.hypot(game.exitPos.x + 0.5 - ball.x, game.exitPos.y + 0.5 - ball.y) < 0.4) levelClear();
+  }
+
+  function rollbackPlayer() {
+    const backIndex = Math.max(0, game.checkpoints.length - 10); const backCk = game.checkpoints[backIndex];
+    game.ball.x = backCk.x; game.ball.y = backCk.y; game.ball.vx = 0; game.ball.vy = 0; game.combo = 1;
+    game.checkpoints = [{x:game.ball.x, y:game.ball.y}];
+    game.particles = []; game.shakeTimer = 0; game.target = null;
+  }
+
+  function spawnBurst(gx, gy, color) {
+    const c = game.cell, ox = game.ox, oy = game.oy;
+    for (let i=0;i<15;i++) { const angle = Math.random()*Math.PI*2, sp = 20 + Math.random()*60; game.particles.push({ x:ox + gx*c, y:oy + gy*c, vx:Math.cos(angle)*sp, vy:Math.sin(angle)*sp, life:1, color:color, size:1 + Math.random()*2 }); }
+  }
+
+  let snowflakes = [];
+  function initSnow() { snowflakes = []; for (let i=0;i<180;i++) snowflakes.push({ x:Math.random()*W, y:Math.random()*H, layer:i<60?0:(i<120?1:2), size:Math.random()*2.5+0.5, speed:20+Math.random()*40, drift:Math.random()*Math.PI*2, alpha:Math.random()*0.6+0.2 }); }
+  initSnow();
+  function updateSnow(dt) { const boost = game.blizzard.active ? 3 : 1; for (const s of snowflakes) { s.y += s.speed*dt*boost; s.drift += dt; s.x += Math.sin(s.drift)*dt*20*boost; if(s.y>H){s.y=-5;s.x=Math.random()*W;} if(s.x>W)s.x=0; if(s.x<0)s.x=W; } }
+  function drawSnow(layer) { ctx.save(); for (const s of snowflakes) { if (s.layer !== layer) continue; ctx.globalAlpha = s.alpha; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.size, 0, Math.PI*2); ctx.fill(); } ctx.restore(); }
+
+  function draw() {
+    const cfg = game.level, colors = cfg.colors;
+    if (game.shakeTimer > 0) { ctx.save(); const shake = game.shakeTimer*30; ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); }
+    const grad = ctx.createLinearGradient(0,0,0,H); grad.addColorStop(0, colors.bg[0]); grad.addColorStop(1, colors.bg[1]); ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.beginPath(); ctx.moveTo(0, H); for(let i=0;i<=W;i+=100) ctx.lineTo(i, H*0.75 + Math.sin(i*0.01)*60); ctx.lineTo(W, H); ctx.fill();
+    drawSnow(0);
+
+    if (game.grid.length) {
+      const c = game.cell, ox = game.ox, oy = game.oy;
+      for (const d of game.envDetails) { ctx.fillStyle = 'rgba(255,255,255,0.06)'; if(d.type==='snow'){ctx.beginPath();ctx.arc(ox+d.x*c,oy+d.y*c,2,0,Math.PI*2);ctx.fill();}else{ctx.beginPath();ctx.moveTo(ox+d.x*c,oy+d.y*c);ctx.lineTo(ox+d.x*c+4,oy+d.y*c-4);ctx.stroke();} }
+      for(const ip of game.icePatches) { ctx.fillStyle = 'rgba(184,212,216,0.15)'; ctx.fillRect(ox+ip.x*c, oy+ip.y*c, c, c); ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.strokeRect(ox+ip.x*c+2, oy+ip.y*c+2, c-4, c-4); }
+
+      for (let y=0;y<game.rows;y++) for (let x=0;x<game.cols;x++) {
+        if (game.grid[y][x] !== WALL) continue; const px = ox+x*c, py = oy+y*c;
+        ctx.fillStyle = colors.wall; ctx.fillRect(px,py,c,c);
+        ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(px, py+c-3, c, 3);
+        ctx.fillStyle = colors.wallTop; ctx.fillRect(px, py, c, 4);
+        if((x+y)%2===0) { ctx.beginPath(); ctx.moveTo(px, py+4); ctx.lineTo(px+c*0.5, py+6); ctx.lineTo(px+c, py+4); ctx.fill(); }
+        ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.strokeRect(px, py, c, c);
+      }
+
+      ctx.fillStyle = colors.accent; ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(ox+game.startPos.x*c+0.5*c, oy+game.startPos.y*c+0.5*c, c*0.4, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
+
+      for(const sh of game.safehouses) {
+        const sx = ox+sh.x*c, sy = oy+sh.y*c;
+        const glowRadius = c * sh.radius;
+        const glow = ctx.createRadialGradient(sx, sy, c*0.2, sx, sy, glowRadius);
+        glow.addColorStop(0, 'rgba(255,180,80,0.3)'); glow.addColorStop(1, 'rgba(255,180,80,0)');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, glowRadius, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#333';
+        for(let i=0;i<8;i++) { const ang = (i/8)*Math.PI*2; const px = sx + Math.cos(ang)*c*0.3; const py = sy + Math.sin(ang)*c*0.15; ctx.beginPath(); ctx.ellipse(px, py, c*0.12, c*0.08, ang, 0, Math.PI*2); ctx.fill(); }
+        ctx.fillStyle = '#4a2c1a'; ctx.fillRect(sx-c*0.2, sy, c*0.4, c*0.06); ctx.fillRect(sx-c*0.15, sy-c*0.05, c*0.3, c*0.06);
+        ctx.fillStyle = '#ff6600'; ctx.beginPath(); ctx.moveTo(sx-c*0.15, sy); ctx.quadraticCurveTo(sx, sy-c*0.4 - Math.sin(game.levelTime*10)*c*0.1, sx+c*0.15, sy); ctx.fill();
+        ctx.fillStyle = '#ffcc00'; ctx.beginPath(); ctx.moveTo(sx-c*0.08, sy); ctx.quadraticCurveTo(sx, sy-c*0.25 - Math.sin(game.levelTime*12)*c*0.08, sx+c*0.08, sy); ctx.fill();
+      }
+
+      const ex = ox+game.exitPos.x*c+c/2, ey = oy+game.exitPos.y*c+c/2; ctx.save(); ctx.shadowColor = colors.wallTop; ctx.shadowBlur = 20; ctx.fillStyle = colors.wallTop; ctx.beginPath(); ctx.arc(ex, ey, c*0.3, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = colors.bg[0]; ctx.beginPath(); ctx.arc(ex, ey, c*0.15, 0, Math.PI*2); ctx.fill(); ctx.restore();
+
+      for(const t of game.traps) {
+        if(!t.visible) continue;
+        const tx = ox+t.x*c, ty = oy+t.y*c;
+        ctx.fillStyle = '#0a0505'; ctx.beginPath(); ctx.ellipse(tx, ty, c*0.3, c*0.15, 0, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,50,50,0.3)'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = '#B8D4D8';
+        for(let i=0;i<8;i++) { const ang = (i/8)*Math.PI*2 + (game.levelTime*0.5); const px = tx + Math.cos(ang)*c*0.2; const py = ty + Math.sin(ang)*c*0.1; ctx.beginPath(); ctx.moveTo(px, py-c*0.03); ctx.lineTo(px+c*0.03, py); ctx.lineTo(px, py+c*0.03); ctx.lineTo(px-c*0.03, py); ctx.fill(); }
+        ctx.strokeStyle = `rgba(255,30,30,${0.5 + Math.sin(game.levelTime*5)*0.3})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(tx-c*0.1, ty-c*0.05); ctx.lineTo(tx+c*0.1, ty+c*0.05); ctx.moveTo(tx-c*0.1, ty+c*0.05); ctx.lineTo(tx+c*0.1, ty-c*0.05); ctx.stroke();
+      }
+
+      for(const item of game.items) { const ix = ox+item.x*c, iy = oy+item.y*c, bob = Math.sin(item.phase)*3; if(item.type==='star') drawStar(ix, iy+bob, c*0.15, colors.accent); else if(item.type==='gift') { ctx.fillStyle = colors.wallTop; ctx.fillRect(ix-c*0.2, iy-c*0.2+bob, c*0.4, c*0.4); ctx.fillStyle = colors.accent; ctx.fillRect(ix-c*0.05, iy-c*0.2+bob, c*0.1, c*0.4); ctx.fillRect(ix-c*0.2, iy-c*0.05+bob, c*0.4, c*0.1); } else { ctx.fillStyle = '#FFC864'; ctx.beginPath(); ctx.arc(ix, iy+bob, c*0.15, 0, Math.PI*2); ctx.fill(); } }
+      for (const p of game.particles) { ctx.save(); ctx.globalAlpha = p.life; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill(); ctx.restore(); }
+      drawAvatar(ox+game.ball.x*c, oy+game.ball.y*c);
+    }
+
+    drawSnow(1); drawSnow(2);
+
+    if (game.blizzard.cover > 0.01) {
+      const cx = game.ox + game.ball.x * game.cell, cy = game.oy + game.ball.y * game.cell;
+      const radius = Math.max(W,H) * (0.45 - game.blizzard.cover*0.3);
+      const g = ctx.createRadialGradient(cx, cy, radius*0.1, cx, cy, radius);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.4, `rgba(240,248,255,${0.6*game.blizzard.cover})`);
+      g.addColorStop(0.8, `rgba(235,245,255,${0.9*game.blizzard.cover})`); g.addColorStop(1, `rgba(230,240,252,${0.98*game.blizzard.cover})`);
+      ctx.fillStyle = g; ctx.fillRect(0,0,W,H); ctx.fillStyle = `rgba(255,255,255,${0.4*game.blizzard.cover})`; ctx.fillRect(0,0,W,H);
+    }
+
+    if (game.running) {
+      ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '13px "Noto Sans SC", sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(`${cfg.num}  ${cfg.name}`, 24, 32); ctx.fillStyle = cfg.colors.accent; ctx.fillText(`积分: ${Math.floor(game.score)}`, 24, 52); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText(`连击: x${game.combo.toFixed(1)}`, 24, 72);
+      ctx.textAlign = 'right'; ctx.fillText(`时间: ${game.levelTime.toFixed(1)}s`, W-24, 32); ctx.restore();
+    }
+    if (game.shakeTimer > 0) ctx.restore();
+  }
+
+  function drawStar(cx, cy, r, color) { ctx.save(); ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 10; ctx.beginPath(); ctx.moveTo(cx, cy-r); ctx.lineTo(cx+r*0.35, cy-r*0.35); ctx.lineTo(cx+r, cy); ctx.lineTo(cx+r*0.35, cy+r*0.35); ctx.lineTo(cx, cy+r); ctx.lineTo(cx-r*0.35, cy+r*0.35); ctx.lineTo(cx-r, cy); ctx.lineTo(cx-r*0.35, cy-r*0.35); ctx.closePath(); ctx.fill(); ctx.restore(); }
+
+  function drawAvatar(x, y) {
+    const c = game.cell, cfg = game.level, avatar = cfg.avatar, accent = cfg.colors.accent, wallTop = cfg.colors.wallTop;
+    ctx.save(); ctx.translate(x, y); ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(0, c*0.25, c*0.25, c*0.1, 0, 0, Math.PI*2); ctx.fill();
+    const bob = Math.sin(game.ball.anim) * 2, scale = 1 + Math.sin(game.ball.anim*2) * 0.05;
+    if (avatar === 'fox') {
+      ctx.translate(0, bob); ctx.scale(game.ball.dir * scale, scale);
+      ctx.fillStyle = accent; ctx.beginPath(); ctx.ellipse(0, 0, c*0.2, c*0.12, 0, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(c*0.1, -c*0.1); ctx.lineTo(c*0.25, -c*0.2); ctx.lineTo(c*0.2, -c*0.05); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-c*0.15, 0); ctx.quadraticCurveTo(-c*0.3, -c*0.2, -c*0.1, -c*0.25); ctx.lineWidth = c*0.08; ctx.strokeStyle = accent; ctx.stroke();
+      ctx.fillStyle = wallTop; ctx.beginPath(); ctx.arc(c*0.15, -c*0.08, c*0.03, 0, Math.PI*2); ctx.fill();
+    } else if (avatar === 'lantern') {
+      ctx.translate(0, bob); ctx.fillStyle = wallTop; ctx.beginPath(); ctx.moveTo(0, -c*0.15); ctx.lineTo(c*0.15, c*0.15); ctx.lineTo(-c*0.15, c*0.15); ctx.fill();
+      const lx = game.ball.dir * c*0.15, ly = c*0.05; ctx.save(); ctx.shadowColor = accent; ctx.shadowBlur = 15; ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(lx, ly, c*0.08, 0, Math.PI*2); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(lx, ly, c*0.18 + Math.sin(game.ball.anim)*c*0.02, 0, Math.PI*2); ctx.stroke();
+    } else if (avatar === 'spirit') {
+      ctx.translate(0, Math.sin(game.ball.anim*0.5)*c*0.1); ctx.fillStyle = accent; ctx.globalAlpha = 0.8;
+      ctx.beginPath(); ctx.moveTo(0, -c*0.15); ctx.quadraticCurveTo(c*0.2, 0, 0, c*0.2); ctx.quadraticCurveTo(-c*0.2, 0, 0, -c*0.15); ctx.fill();
+      ctx.fillStyle = wallTop; ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(0, -c*0.15, c*0.08, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = wallTop; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(-c*0.15, c*0.1, 2, 0, Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(c*0.1, c*0.2, 1.5, 0, Math.PI*2); ctx.fill();
+    } else if (avatar === 'sleigh') {
+      ctx.translate(0, bob); ctx.scale(game.ball.dir, 1); ctx.fillStyle = accent;
+      ctx.beginPath(); ctx.moveTo(-c*0.2, c*0.1); ctx.lineTo(c*0.2, c*0.1); ctx.lineTo(c*0.25, c*0.15); ctx.lineTo(-c*0.15, c*0.15); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(c*0.2, c*0.1); ctx.quadraticCurveTo(c*0.3, -c*0.05, c*0.2, -c*0.1); ctx.lineWidth = c*0.06; ctx.strokeStyle = accent; ctx.stroke();
+      ctx.fillStyle = wallTop; ctx.fillRect(-c*0.1, -c*0.05, c*0.15, c*0.15);
+    } else if (avatar === 'jellyfish') {
+      ctx.translate(0, Math.sin(game.ball.anim*0.8)*c*0.1); ctx.fillStyle = accent; ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.arc(0, -c*0.05, c*0.15, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = wallTop; ctx.lineWidth = 2; for(let i=-1;i<=1;i++) { ctx.beginPath(); ctx.moveTo(i*c*0.05, 0); ctx.quadraticCurveTo(i*c*0.05 + Math.sin(game.ball.anim+i)*c*0.06, c*0.1, i*c*0.05, c*0.2); ctx.stroke(); }
+    }
+    ctx.restore();
+  }
+
+  let lastTime = performance.now();
+  function loop(now) { const dt = Math.min((now-lastTime)/1000, 0.05); lastTime = now; update(dt); updateSnow(dt); draw(); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+
+  const startScreen = document.getElementById('startScreen'), winScreen = document.getElementById('winScreen'), toast = document.getElementById('toast'), levelFade = document.getElementById('levelFade'), lvNum = document.getElementById('lvNum'), lvName = document.getElementById('lvName');
+  let toastTimer = null; const BLESSINGS = ['雪落无声，愿你所念皆如愿。', '愿你像雪球一样，越滚越快乐。', '今年也辛苦了，祝你平安喜乐。', '雪会化，祝福不会。', '天冷了，记得添衣。'];
+  function showToast(text, isError = false) { toast.textContent = text; toast.className = 'show' + (isError ? ' error' : ''); clearTimeout(toastTimer); toastTimer = setTimeout(()=>toast.classList.remove('show'), 2500); }
+  function startGame() { ensureAudio(); startScreen.classList.remove('show'); winScreen.classList.remove('show'); game.totalTime = 0; currentLevel = 0; loadLevel(0); }
+  function loadLevel(index) { currentLevel = index; const cfg = LEVELS[index]; lvNum.textContent = cfg.num; lvName.textContent = cfg.name; levelFade.classList.add('show'); setTimeout(() => { initLevel(index); game.running = true; setTimeout(() => { levelFade.classList.remove('show'); showToast(`第 ${index+1} 境 · ${cfg.name}`); }, 400); }, 600); }
+  function levelClear() { if (!game.running) return; game.running = false; game.totalTime += game.levelTime; if (currentLevel < LEVELS.length-1) { showToast('过关！准备前往下一境...'); playLevelClear(); setTimeout(()=>loadLevel(currentLevel+1), 1200); } else winGame(); }
+  function winGame() { document.getElementById('winScore').textContent = Math.floor(game.score); document.getElementById('winTime').textContent = game.totalTime.toFixed(1) + 's'; document.getElementById('winItems').textContent = game.itemsCollected; document.getElementById('winTraps').textContent = game.trapsTriggered; document.getElementById('winBlessing').textContent = BLESSINGS[Math.floor(Math.random()*BLESSINGS.length)]; winScreen.classList.add('show'); }
+
+  function jumpToLetter() {
+    showToast('正在打开圣诞来信...');
+    setTimeout(() => { window.location.href = 'letter.html'; }, 300);
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('againBtn').addEventListener('click', startGame);
+  document.getElementById('testJumpBtn').addEventListener('click', jumpToLetter);
+  document.getElementById('openLetterBtn').addEventListener('click', jumpToLetter);
+
+  initLevel(0); game.running = false;
+})();
+</script>
+</body>
+</html>
